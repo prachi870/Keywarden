@@ -3,4 +3,6 @@ obj/
 **/bin/
 **/obj/
 appsettings.*.local.json
+.env
+.env.*
 .vs/

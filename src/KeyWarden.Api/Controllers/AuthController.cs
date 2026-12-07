@@ -107,13 +107,7 @@ public sealed class AuthController(
             var newlyLocked = false;
             if (user is not null)
             {
-                user.FailedLoginCount++;
-                if (user.FailedLoginCount >= 5)
-                {
-                    user.LockoutUntil = now.AddMinutes(15);
-                    newlyLocked = true;
-                }
-
+                newlyLocked = LoginLockoutPolicy.RecordFailure(user, now);
                 await database.SaveChangesAsync(HttpContext.RequestAborted);
             }
 

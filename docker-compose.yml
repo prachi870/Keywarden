@@ -1,0 +1,54 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in the shell}"
+    ports:
+      - "127.0.0.1:1433:1433"
+    volumes:
+      - keywarden-sql-data:/var/opt/mssql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Default: "Server=sqlserver,1433;Database=KeyWarden;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Jwt__Key: "${JWT_KEY:?Set JWT_KEY in the shell}"
+      Jwt__Issuer: KeyWarden
+      Jwt__Audience: KeyWarden.Api
+      Vault__AesKey: "${VAULT_AES_KEY:?Set VAULT_AES_KEY in the shell}"
+      Audit__HmacKey: "${AUDIT_HMAC_KEY:?Set AUDIT_HMAC_KEY in the shell}"
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: "Server=sqlserver,1433;Database=KeyWarden;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Audit__HmacKey: "${AUDIT_HMAC_KEY:?Set AUDIT_HMAC_KEY in the shell}"
+
+volumes:
+  keywarden-sql-data:
